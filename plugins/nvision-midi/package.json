@@ -1,0 +1,9 @@
+{
+  "name": "nvision-midi",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Local Capacitor plugin: CoreMIDI channel-message send/receive for VISION FORGE.",
+  "files": ["ios/Sources", "Package.swift"],
+  "capacitor": { "ios": { "src": "ios" } },
+  "peerDependencies": { "@capacitor/core": ">=8.0.0" }
+}

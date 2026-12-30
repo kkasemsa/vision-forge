@@ -1,0 +1,129 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover, user-scalable=no">
+<meta name="color-scheme" content="dark">
+<title>VISION FORGE</title>
+<link rel="icon" href="icons/icon-512.png">
+<link rel="apple-touch-icon" href="icons/apple-touch-icon.png">
+<link rel="stylesheet" href="css/app.css">
+</head>
+<body>
+<header class="bar">
+  <div class="brand">VISION FORGE <span id="version" class="dim"></span></div>
+  <button id="status" class="pill" type="button">Starting</button>
+</header>
+
+<main>
+  <!-- Edit -->
+  <div id="tab-edit" class="panel">
+    <div class="editbar">
+      <div class="seg" id="part-switch" role="group" aria-label="Part">
+        <button type="button" data-part="lower">Lower</button>
+        <button type="button" data-part="upper">Upper</button>
+      </div>
+      <button type="button" id="snap-name" class="snapname"></button>
+      <div class="editactions">
+        <button type="button" id="send-all" class="primary">Send</button>
+        <button type="button" id="save">Save</button>
+        <button type="button" id="more" aria-label="More actions">More</button>
+      </div>
+    </div>
+    <nav class="jump" id="jump" aria-label="Sections"></nav>
+    <p id="edit-hint" class="banner" hidden></p>
+    <div id="sections" class="sections"></div>
+  </div>
+
+  <!-- Library -->
+  <div id="tab-library" class="panel" hidden>
+    <div class="libbar">
+      <div class="seg" id="lib-switch" role="group" aria-label="List">
+        <button type="button" data-list="mine">Snapshots</button>
+        <button type="button" data-list="factory">Factory</button>
+        <button type="button" data-list="backup">Backup</button>
+      </div>
+      <input id="search" type="search" placeholder="Search by name" autocomplete="off" autocapitalize="off" spellcheck="false">
+      <button type="button" id="import">Import</button>
+      <input id="import-file" type="file" accept=".nvsnap,.json,application/json" multiple hidden>
+      <input id="backup-file" type="file" accept=".svd,.SVD,application/octet-stream" hidden>
+      <input id="patch-file" type="file" accept=".nvpatch,.json,application/json" hidden>
+    </div>
+    <div class="chips" id="cats"></div>
+    <p id="lib-note" class="banner" hidden></p>
+    <div id="backup-bar" class="row" hidden></div>
+    <div id="lib-list" class="list"></div>
+  </div>
+
+  <!-- MIDI -->
+  <div id="tab-midi" class="panel" hidden>
+    <section class="card">
+      <h2>Connection</h2>
+      <p id="conn-text"></p>
+      <div class="row">
+        <label>From synth <select id="port-in"></select></label>
+        <label>To synth <select id="port-out"></select></label>
+        <button type="button" id="port-use" class="primary">Connect</button>
+        <button type="button" id="bluetooth" hidden>Bluetooth MIDI</button>
+      </div>
+      <div class="row">
+        <label>Lower part channel <select id="ch-lower"></select></label>
+        <label>Upper part channel <select id="ch-upper"></select></label>
+      </div>
+      <p class="dim small">These must match CH.Lo and CH.UP in the synth's MIDI menu (MENU, then step button 10).</p>
+      <p id="stray" class="banner warn" hidden></p>
+    </section>
+
+    <section class="card">
+      <h2>Hardware checks</h2>
+      <p class="dim small">The manual leaves out some facts that only a real unit can show. Work down this list once with the synth connected; the app learns from what it hears, and the report tells the rest.</p>
+      <ol id="checks" class="checks"></ol>
+      <div class="row">
+        <button type="button" id="copy-report" class="primary">Copy report</button>
+        <button type="button" id="clear-obs" class="danger">Forget what was heard</button>
+      </div>
+    </section>
+
+    <section class="card" id="demo-card" hidden>
+      <h2>Simulated panel</h2>
+      <p class="dim small">No synth here, so these buttons play the part of the panel.</p>
+      <div class="row">
+        <button type="button" data-sim="sweep">Move FREQ</button>
+        <button type="button" data-sim="switches">Step every switch</button>
+        <button type="button" data-sim="manual">Press MANUAL</button>
+      </div>
+    </section>
+
+    <section class="card">
+      <h2>Heard from the panel</h2>
+      <div id="observed" class="observed"></div>
+    </section>
+
+    <section class="card">
+      <div class="card-head"><h2>MIDI log</h2><button type="button" id="clear-log" class="small">Clear</button></div>
+      <pre id="log" class="log"></pre>
+    </section>
+  </div>
+</main>
+
+<footer id="focus" class="focus" hidden>
+  <button type="button" id="focus-name" class="focus-name"></button>
+  <button type="button" id="focus-down" class="nudge" aria-label="Down one">−</button>
+  <output id="focus-value"></output>
+  <button type="button" id="focus-up" class="nudge" aria-label="Up one">+</button>
+</footer>
+
+<nav class="tabs" id="tabs">
+  <button type="button" data-tab="edit">Edit</button>
+  <button type="button" data-tab="library">Library</button>
+  <button type="button" data-tab="midi">MIDI</button>
+</nav>
+
+<div id="sheet-back" class="sheet-back" hidden>
+  <div id="sheet" class="sheet" role="dialog" aria-modal="true"></div>
+</div>
+<div id="toast" class="toast" hidden role="status"></div>
+
+<script type="module" src="js/main.js"></script>
+</body>
+</html>

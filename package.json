@@ -1,0 +1,27 @@
+{
+  "name": "vision-forge",
+  "version": "0.2.0",
+  "private": true,
+  "description": "VISION FORGE: an iPhone and iPad patch editor and snapshot library for the Roland n/vision, over MIDI Control Change.",
+  "type": "module",
+  "scripts": {
+    "start": "npx http-server . -p 8080 -c-1",
+    "test": "node --test tests/*.test.mjs",
+    "icons": "python3 scripts/make-icons.py",
+    "app:build": "node scripts/build-app.mjs",
+    "app:sync": "node scripts/build-app.mjs && npx cap sync ios",
+    "app:open": "npx cap open ios",
+    "ios:setup": "bash scripts/mac-setup.sh",
+    "ios:team": "node scripts/set-team.mjs"
+  },
+  "dependencies": {
+    "@capacitor/core": "8.5.3",
+    "@capacitor/filesystem": "^8.0.0",
+    "@capacitor/ios": "8.5.3",
+    "@capacitor/status-bar": "^8.0.4",
+    "nvision-midi": "file:./plugins/nvision-midi"
+  },
+  "devDependencies": {
+    "@capacitor/cli": "8.5.3"
+  }
+}
