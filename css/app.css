@@ -78,7 +78,7 @@ main { max-width: 1320px; margin: 0 auto; padding: 0 16px calc(var(--tabs-h) + v
 .snapname { flex: 1 1 160px; min-width: 0; text-align: left; border-color: transparent; padding-left: 4px; font: 700 20px/1.2 var(--round); overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .snapname small { display: block; font: 400 12px/1.4 -apple-system, system-ui, sans-serif; color: var(--dim); }
 .editactions { display: flex; gap: 8px; }
-.jump { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 6px 16px; position: sticky; top: 0; z-index: 3; background: color-mix(in srgb, var(--bg) 88%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
+.jump { display: flex; gap: 6px; overflow-x: auto; scrollbar-width: none; margin: 0 -16px; padding: 6px 16px; position: sticky; top: env(safe-area-inset-top); z-index: 3; background: color-mix(in srgb, var(--bg) 88%, transparent); -webkit-backdrop-filter: blur(10px); backdrop-filter: blur(10px); }
 .jump::-webkit-scrollbar { display: none; }
 .jump button { min-height: 34px; padding: 4px 12px 4px 24px; border-radius: 999px; font: 600 13px/1 var(--round); color: var(--text); white-space: nowrap; position: relative; background: var(--card); }
 .jump button::before { content: ""; position: absolute; left: 10px; top: 50%; width: 8px; height: 8px; margin-top: -4px; border-radius: 3px; background: var(--hue); }
@@ -90,7 +90,7 @@ main { max-width: 1320px; margin: 0 auto; padding: 0 16px calc(var(--tabs-h) + v
 
 .sections { display: grid; gap: 14px; grid-template-columns: repeat(12, minmax(0, 1fr)); }
 .sec {
-  grid-column: span 12; position: relative; overflow: hidden; border-radius: 18px; padding: 14px 14px 16px; scroll-margin-top: 54px;
+  grid-column: span 12; position: relative; overflow: hidden; border-radius: 18px; padding: 14px 14px 16px; scroll-margin-top: calc(54px + env(safe-area-inset-top));
   background: linear-gradient(180deg, color-mix(in srgb, var(--hue) 9%, var(--card)), var(--card) 110px);
   border: 1px solid color-mix(in srgb, var(--hue) 28%, var(--line)); box-shadow: var(--shadow);
 }
@@ -317,3 +317,7 @@ main { max-width: 1320px; margin: 0 auto; padding: 0 16px calc(var(--tabs-h) + v
 .notebar { padding: 10px 12px; border-radius: 14px; background: var(--card); border: 1px solid var(--line); }
 .notebar label { display: flex; align-items: center; gap: 8px; color: var(--dim); font-size: 13px; }
 .notebar input[type=range] { min-height: 30px; padding: 0; border: 0; width: 150px; accent-color: var(--accent); }
+
+/* The status bar is drawn over the page: keep a solid strip behind it so nothing scrolls under the clock. */
+body::before { content: ""; position: fixed; left: 0; right: 0; top: 0; height: env(safe-area-inset-top); z-index: 4; background: var(--bg); }
+:root[data-theme=panel] body::before { background: var(--bg2); }
