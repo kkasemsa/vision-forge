@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""App icon and launch image: a stack of slices on charcoal, amber up to a level that shifts
+"""App icon and launch image: a stack of slices on deep indigo, lit cyan to pink up to a level that shifts
 from column to column, like the frames of a wavetable.
 Writes icons/ and, if present, the iOS asset catalog images."""
 import math
@@ -7,9 +7,9 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
-BG = (23, 20, 15)
-OFF = (58, 50, 38)
-AMBER = (240, 164, 58)
+BG = (10, 15, 34)
+OFF = (39, 50, 95)
+LEFT, RIGHT = (77, 225, 255), (255, 95, 176)
 COLS, ROWS = 7, 11
 
 
@@ -25,7 +25,7 @@ def art(size: int, span: float) -> Image.Image:
         for r in range(ROWS):
             x = origin + c * cw + cw * 0.12
             y = origin + (ROWS - 1 - r) * rh + rh * 0.2
-            d.rounded_rectangle([x, y, x + cw * 0.76, y + rh * 0.6], radius=rh * 0.18, fill=AMBER if r <= level else OFF)
+            d.rounded_rectangle([x, y, x + cw * 0.76, y + rh * 0.6], radius=rh * 0.18, fill=tuple(round(LEFT[k] + (RIGHT[k] - LEFT[k]) * c / (COLS - 1)) for k in range(3)) if r <= level else OFF)
     return im
 
 

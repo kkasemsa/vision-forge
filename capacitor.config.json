@@ -2,7 +2,7 @@
   "appId": "net.kktp.visionforge",
   "appName": "VISION FORGE",
   "webDir": "www",
-  "backgroundColor": "#17140f",
+  "backgroundColor": "#0a0f22",
   "ios": {
     "contentInset": "never",
     "zoomEnabled": false

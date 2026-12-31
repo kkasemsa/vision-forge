@@ -43,6 +43,9 @@ for (const part of PARTS) {
   if (w?.values) state.parts[part].load(w.values);
   if (w?.cur) state.cur[part] = { ...blankCur(), ...w.cur };
 }
+state.theme = saved.theme === 'lab' ? 'lab' : 'abyss';
+function applyTheme() { if (state.theme === 'lab') document.documentElement.dataset.theme = 'lab'; else delete document.documentElement.dataset.theme; }
+applyTheme();
 function clampCh(v, fallback) { return Number.isInteger(v) && v >= 1 && v <= 16 ? v : fallback; }
 
 let transport, link, library;
@@ -50,7 +53,7 @@ let persistTimer = null;
 function persist() {
   clearTimeout(persistTimer);
   persistTimer = setTimeout(() => saveSettings({
-    part: state.part, channels: state.channels, obs: state.obs.toJSON(), answers: state.answers, portNames: state.portNames,
+    part: state.part, theme: state.theme, channels: state.channels, obs: state.obs.toJSON(), answers: state.answers, portNames: state.portNames,
     work: Object.fromEntries(PARTS.map(p => [p, { values: state.parts[p].values, cur: state.cur[p] }])),
   }), 300);
 }
@@ -113,7 +116,7 @@ function controlHtml(p) {
     return `<div class="ctl fader unknown" data-id="${p.id}" tabindex="0" role="slider" aria-label="${esc(p.full)}" aria-valuemin="0" aria-valuemax="127">${rx}${label}<div class="track"><div class="fill"></div><div class="thumb"></div></div><span class="val">–</span></div>`;
   }
   if (p.kind === 'dial') {
-    return `<div class="ctl dial unknown" data-id="${p.id}" tabindex="0" role="slider" aria-label="${esc(p.full)}" aria-valuemin="0" aria-valuemax="127">${rx}${label}<svg viewBox="0 0 50 50" aria-hidden="true"><g transform="rotate(135 25 25)"><circle class="ring" cx="25" cy="25" r="20" pathLength="100" stroke-dasharray="75 100"/><circle class="arc" cx="25" cy="25" r="20" pathLength="100"/></g><line class="tick" x1="25" y1="25" x2="25" y2="25"/></svg><span class="val">–</span></div>`;
+    return `<div class="ctl dial unknown" data-id="${p.id}" tabindex="0" role="slider" aria-label="${esc(p.full)}" aria-valuemin="0" aria-valuemax="127">${rx}${label}<svg viewBox="0 0 50 50" aria-hidden="true"><g transform="rotate(135 25 25)"><circle class="ring" cx="25" cy="25" r="20" pathLength="100" stroke-dasharray="75 100"/><circle class="arc" cx="25" cy="25" r="20" pathLength="100"/></g><circle class="knob" cx="25" cy="25" r="13"/><line class="tick" x1="25" y1="25" x2="25" y2="25"/></svg><span class="val">–</span></div>`;
   }
   if (p.kind === 'toggle') {
     return `<div class="ctl toggle unknown" data-id="${p.id}">${rx}${label}<button type="button" data-toggle>–</button></div>`;
@@ -136,7 +139,9 @@ function buildSections() {
       const rows = [ps.filter(p => p.kind === 'fader'), ps.filter(p => p.kind === 'dial'), ps.filter(p => p.kind === 'enum' || p.kind === 'toggle')].filter(r => r.length);
       body = rows.map(r => `<div class="group">${r.map(controlHtml).join('')}</div>`).join('');
     }
-    return `<section class="sec" data-sec="${s.id}" id="sec-${s.id}"><h2>${esc(s.name)}<span data-count="${s.id}"></span></h2>${s.note ? `<p class="secnote">${esc(s.note)}</p>` : ''}${body}</section>`;
+    const viz = s.id === 'osc' ? '<svg class="viz wave unknown" id="viz-wave" viewBox="0 0 300 120" preserveAspectRatio="none" aria-hidden="true"></svg><p class="vizcap">A sketch of where POSITION, LAYER MIX and WAVE SHAPER sit. It is not the wavetable\'s real shape.</p>'
+      : s.id === 'filter' ? '<svg class="viz filter unknown" id="viz-filter" viewBox="0 0 300 96" preserveAspectRatio="none" aria-hidden="true"></svg><p class="vizcap">A sketch of the filter from FREQ, RES, HPF and TYPE, not a measurement.</p>' : '';
+    return `<section class="sec" data-sec="${s.id}" id="sec-${s.id}"><h2>${esc(s.name)}<span data-count="${s.id}"></span></h2>${s.note ? `<p class="secnote">${esc(s.note)}</p>` : ''}${viz}${body}</section>`;
   }).join('');
 }
 
@@ -169,8 +174,8 @@ function drawControl(id, heard = false) {
       arc.setAttribute('stroke-dashoffset', -from * 75);
       const a = (135 + v * 270) * Math.PI / 180;
       const tick = el.querySelector('.tick');
-      tick.setAttribute('x1', 25 + Math.cos(a) * 12); tick.setAttribute('y1', 25 + Math.sin(a) * 12);
-      tick.setAttribute('x2', 25 + Math.cos(a) * 20); tick.setAttribute('y2', 25 + Math.sin(a) * 20);
+      tick.setAttribute('x1', 25 + Math.cos(a) * 5); tick.setAttribute('y1', 25 + Math.sin(a) * 5);
+      tick.setAttribute('x2', 25 + Math.cos(a) * 12); tick.setAttribute('y2', 25 + Math.sin(a) * 12);
     }
   } else if (p.kind === 'toggle') {
     const btn = el.querySelector('button');
@@ -184,6 +189,8 @@ function drawControl(id, heard = false) {
     el.querySelector('button').textContent = text;
   }
   if (p.group) drawEnv(p.group);
+  if (WAVE_VIZ.has(id)) drawWaveViz();
+  if (FILTER_VIZ.has(id)) drawFilterViz();
 }
 
 function drawEnv(group) {
@@ -201,7 +208,48 @@ function drawEnv(group) {
   svg.querySelector('polyline').setAttribute('points', pts.map(p => p.map(n => n.toFixed(1)).join(',')).join(' '));
 }
 
+// Pictures: sketches driven by the values, to make the panel readable at a glance.
+function drawWaveViz() {
+  const svg = $('#viz-wave'); if (!svg) return;
+  const pos = part().get('position'), mix = part().get('layerMix'), shape = part().get('shaper');
+  svg.classList.toggle('unknown', pos == null);
+  const N = 18, at = Math.round(((pos ?? 64) / 127) * (N - 1)), m = (mix ?? 64) / 127, sh = (shape ?? 0) / 127;
+  let html = '';
+  for (let i = 0; i < N; i++) {
+    const t = i / (N - 1), x0 = 14 + t * 70, y0 = 98 - t * 74, w = 200;
+    const pts = [];
+    for (let k = 0; k <= 48; k++) {
+      const x = k / 48, ph = x * Math.PI * 2;
+      let y = Math.sin(ph) * (1 - t * .7) + Math.sin(ph * (2 + Math.floor(t * 4))) * t * .55 * (1 - m) + Math.sin(ph * 3 + t * 4) * t * .45 * m;
+      y = Math.sin(y * (1 + sh * 3.2)) / (1 + sh * .4);
+      pts.push(`${(x0 + x * w).toFixed(1)},${(y0 - y * 13).toFixed(1)}`);
+    }
+    html += `<polyline class="frame${i === at ? ' at' : ''}" points="${pts.join(' ')}"/>`;
+  }
+  svg.innerHTML = html;
+}
+function drawFilterViz() {
+  const svg = $('#viz-filter'); if (!svg) return;
+  const f = part().get('cutoff'), r = part().get('resonance'), h = part().get('hpf'), ty = part().get('filterType');
+  svg.classList.toggle('unknown', f == null);
+  const c = (f ?? 90) / 127, res = (r ?? 0) / 127, hp = (h ?? 0) / 127;
+  const name = ty == null ? 'LP' : (describe(BY_ID.filterType, ty, null).text || 'LP');
+  const kind = name.startsWith('BP') ? 'bp' : name.startsWith('HP') ? 'hp' : 'lp', steep = /24|R|M|S/.test(name) ? 2 : 1;
+  const pts = [];
+  for (let k = 0; k <= 100; k++) {
+    const x = k / 100, d = (x - c) * 9 * steep;
+    let g = kind === 'lp' ? Math.min(0, -d) : kind === 'hp' ? Math.min(0, d) : -Math.abs(d) * .8;
+    g += res * 3.2 * Math.exp(-((x - c) ** 2) / .0022);
+    g += Math.min(0, (x - hp * .8) * 14);
+    const y = Math.max(6, Math.min(92, 46 - g * 9));
+    pts.push(`${(x * 300).toFixed(1)},${y.toFixed(1)}`);
+  }
+  svg.innerHTML = `<path class="area" d="M0,96 L${pts.join(' L')} L300,96 Z"/><polyline class="curve" points="${pts.join(' ')}"/>`;
+}
+const WAVE_VIZ = new Set(['position', 'layerMix', 'shaper']), FILTER_VIZ = new Set(['cutoff', 'resonance', 'hpf', 'filterType']);
+
 function drawAllControls() {
+  drawWaveViz(); drawFilterViz();
   for (const p of PARAMS) drawControl(p.id);
   for (const g of ['OSC', 'FILTER', 'AMP']) drawEnv(g);
   drawCounts(true);
@@ -217,7 +265,7 @@ function drawCounts(full = false) {
   const hint = $('#edit-hint');
   // The hint sits above the controls. Removing it mid-drag would slide the fader out from under
   // the finger (Safari does not anchor scrolling), so it only goes away on a full redraw.
-  if (full || !known) hint.hidden = known > 0;
+  if (full || !known || !drag) hint.hidden = known > 0;
   if (!known) hint.textContent = 'Nothing known yet. The n/vision cannot report its settings over MIDI, so the app learns a value when you set it here or move it on the synth. Dashed controls are ones it has not heard.';
   $('#send-all').textContent = known ? `Send ${known}` : 'Send';
 }
@@ -237,6 +285,7 @@ function drawFocus() {
   if (!p) return;
   const v = part().get(id);
   const d = describe(p, v, learnedFor(p));
+  bar.dataset.sec = p.section;
   $('#focus-name').innerHTML = `<b>${esc(p.name)}</b><small>CC ${p.cc} · manual range ${esc(p.manual)}</small>`;
   const shown = v == null ? '–' : p.scale.type === 'offset' ? `≈${d.text}` : d.text;
   $('#focus-value').innerHTML = `${esc(shown)}<small>${v == null ? 'not known' : `CC value ${v}`}</small>`;
@@ -290,6 +339,7 @@ function onPointerMove(ev) {
 function onPointerUp(ev) {
   if (!drag || ev.pointerId !== drag.pointer) return;
   drag = null;
+  drawCounts();
 }
 
 function openPicker(id) {
@@ -809,6 +859,7 @@ function showTab(tab) {
 function wire() {
   $('#tabs').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) showTab(b.dataset.tab); });
   $('#status').addEventListener('click', () => showTab('midi'));
+  $('#theme').addEventListener('click', () => { state.theme = state.theme === 'lab' ? 'abyss' : 'lab'; applyTheme(); persist(); });
 
   const sections = $('#sections');
   sections.addEventListener('pointerdown', onPointerDown);
