@@ -1,6 +1,6 @@
 # VISION FORGE
 
-Version 0.4.0. An iPhone and iPad patch editor and patch library for the Roland n/vision
+Version 0.5.0. An iPhone and iPad patch editor and patch library for the Roland n/vision
 wavetable synthesizer. The name and the bundle id `net.kktp.visionforge` are placeholders.
 
 Not affiliated with or endorsed by Roland. n/vision is a Roland product name.
@@ -37,6 +37,8 @@ So the app works two ways:
   "Backup" opens a synth backup file: tap a slot to rename it, set its category, copy, swap or
   move it, or save it as a `.nvpatch` file. "Save file for RESTORE" writes `NVISIONBackup.svd`
   (iOS: Files > VISION FORGE > Restore) to copy into the synth's RESTORE folder.
+  "Patterns" inside Backup lists the 96 sequencer patterns; tap one for the step editor: a grid of
+  16 steps by two octaves per page, for either part, with velocity, tie, length and tempo.
 - **MIDI**: ports, part channels, Bluetooth MIDI pairing, the hardware checks, and the log.
 
 ## Hardware checks (do these first)

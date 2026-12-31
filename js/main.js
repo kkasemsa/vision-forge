@@ -6,7 +6,7 @@ import { Backup, BACKUP_FILE_NAME, CATEGORY_NUMBERS, SLOT_COUNT } from './nvisio
 import { PARAMS, SECTIONS, BY_ID, BY_CC, SNAPSHOT_PARAMS, describe, enumValues, optionIndex } from './nvision/params.js';
 import { PartState, Observations, makeSnapshot, CATEGORIES } from './nvision/patch.js';
 import { Link } from './nvision/link.js';
-import { cc, parse, patchSelect, slotNumber, slotName } from './nvision/midi.js';
+import { cc, parse, patchSelect, slotNumber, slotName, noteOn, noteOff } from './nvision/midi.js';
 import { buildChecks, buildReport, BurstTracker, SWITCHES } from './nvision/checks.js';
 import { FACTORY_PATCHES } from './data/factory.js';
 
@@ -37,6 +37,8 @@ const state = {
   log: [],
   list: 'mine', search: '', cat: 'All',
   backup: null,              // the opened synth backup file (Backup), kept in memory only
+  backupView: 'patches',     // 'patches' | 'patterns'
+  pe: null,                  // step editor: { index, part, page, base, sel: { step, note } | null }
 };
 for (const part of PARTS) {
   const w = saved.work?.[part];
@@ -532,6 +534,9 @@ function renderLibrary() {
   const list = $('#lib-list'), note = $('#lib-note');
   note.hidden = true;
   $('#backup-bar').hidden = state.list !== 'backup';
+  const editing = state.list === 'backup' && !!state.pe && !!state.backup;
+  $('#cats').hidden = editing || (state.list === 'backup' && state.backupView === 'patterns');
+  $('#search').hidden = editing;
   if (state.list === 'backup') return renderBackup(q, list, note);
   if (state.list === 'mine') {
     const items = library.items.filter(s => (state.cat === 'All' || s.category === state.cat) && (!q || s.name.toLowerCase().includes(q)));
@@ -570,7 +575,8 @@ function renderBackup(q, list, note) {
     list.outerHTML = '<div id="lib-list" class="empty"><b>No backup file open</b>Open one to rename patches, rearrange slots, and move single patches between backups.</div>';
     return;
   }
-  bar.innerHTML = `<button type="button" class="primary" data-backup="save" ${b.changes ? '' : 'disabled'}>Save file for RESTORE</button><button type="button" data-backup="open">Open another</button>`;
+  bar.innerHTML = `<div class="seg"><button type="button" data-backup="patches" class="${state.backupView === 'patches' ? 'on' : ''}">Patches</button><button type="button" data-backup="patterns" class="${state.backupView === 'patterns' ? 'on' : ''}">Patterns</button></div><button type="button" class="primary" data-backup="save" ${b.changes ? '' : 'disabled'}>Save file for RESTORE</button><button type="button" data-backup="open">Open another</button>`;
+  if (state.backupView === 'patterns') return renderPatterns(q, list, note);
   note.textContent = (b.changes ? `${b.changes} change${b.changes === 1 ? '' : 's'} not saved to a file yet. ` : 'No changes yet. ')
     + 'Keep your original backup: restoring an edited file to a synth has not been tried yet. Patterns may refer to patches by slot, so moving a patch can change what a pattern plays.';
   const items = b.slots().filter(s => (state.cat === 'All' || s.category === state.cat || (state.cat === 'Other' && !CATEGORIES.includes(s.category))) && (!q || s.name.toLowerCase().includes(q)));
@@ -583,10 +589,141 @@ function renderBackup(q, list, note) {
   }
   list.outerHTML = `<div id="lib-list" class="list">${html}</div>`;
 }
+// ---------- Library: patterns and the step editor ----------
+const PATTERN_SLOTS = 96;
+const patternLabel = i => `${'AB'[Math.floor(i / 48)]}.${Math.floor((i % 48) / 6) + 1}${'ABCDEF'[i % 6]}`;
+const NOTE_NAMES = ['C', 'C#', 'D', 'D#', 'E', 'F', 'F#', 'G', 'G#', 'A', 'A#', 'B'];
+const noteName = n => NOTE_NAMES[n % 12] + (Math.floor(n / 12) - 1);
+const ROWS = 24;
+function patchOfPart(pp) {
+  const b = state.backup;
+  if (pp.bank[0] !== 71 || pp.bank[1] < 3) return `Bank ${pp.bank.join(' / ')}, program ${pp.program}`;
+  const i = (pp.bank[1] - 3) * 128 + pp.program - 1;
+  return i < SLOT_COUNT ? `${slotOf(i)} ${b.name(i)}` : `Bank ${pp.bank.join(' / ')}, program ${pp.program}`;
+}
+function renderPatterns(q, list, note) {
+  const b = state.backup;
+  if (state.pe) return renderStepEditor(list, note);
+  note.textContent = (b.changes ? `${b.changes} change${b.changes === 1 ? '' : 's'} not saved to a file yet. ` : '') + 'Tap a pattern to edit its steps. Restoring an edited file to a synth has not been tried yet, so keep your original backup.';
+  let html = '', bank = '';
+  for (let i = 0; i < Math.min(PATTERN_SLOTS, b.prf?.count ?? 0); i++) {
+    const p = b.pattern(i);
+    if (q && !p.name.toLowerCase().includes(q)) continue;
+    const label = patternLabel(i);
+    if (label.slice(0, 3) !== bank) { bank = label.slice(0, 3); html += `<div class="bankhead">Group ${bank[0]} · Bank ${bank[2]}</div>`; }
+    const count = p.lower.steps.length + p.upper.steps.length;
+    html += `<button type="button" class="item" data-pattern="${i}"><b>${esc(p.name)}</b><span class="meta">${label}</span><small>${count ? `${p.tempo} BPM · lower ${p.lower.steps.length} steps of ${p.lower.length} · upper ${p.upper.steps.length} of ${p.upper.length}` : 'empty'}</small></button>`;
+  }
+  list.outerHTML = html ? `<div id="lib-list" class="list">${html}</div>` : '<div id="lib-list" class="empty"><b>No pattern matches</b>Try another name.</div>';
+}
+function openPattern(i) {
+  const p = state.backup.pattern(i);
+  const notes = p.lower.steps.flatMap(s => s.notes.map(n => n.note));
+  state.pe = { index: i, part: 'lower', page: 0, base: baseFor(notes, 36), sel: null };
+  renderLibrary();
+}
+const baseFor = (notes, fallback) => (notes.length ? Math.max(0, Math.min(96, Math.floor(Math.min(...notes) / 12) * 12)) : fallback);
+function renderStepEditor(list, note) {
+  const b = state.backup, pe = state.pe, p = b.pattern(pe.index), pp = p[pe.part];
+  note.hidden = true;
+  const pages = Math.ceil(pp.length / 16);
+  if (pe.page >= pages) pe.page = pages - 1;
+  const first = pe.page * 16;
+  const byStep = new Map(pp.steps.map(s => [s.step, s.notes]));
+  let grid = '<span class="corner"></span>';
+  for (let c = 0; c < 16; c++) {
+    const st = first + c + 1, ns = byStep.get(st) ?? [];
+    const above = ns.some(n => n.note >= pe.base + ROWS), below = ns.some(n => n.note < pe.base);
+    grid += `<span class="stephead${st > pp.length ? ' off' : ''}${c % 4 === 0 ? ' beat' : ''}">${st}${above ? '<i>▲</i>' : ''}${below ? '<i>▼</i>' : ''}</span>`;
+  }
+  for (let r = ROWS - 1; r >= 0; r--) {
+    const n = pe.base + r, black = [1, 3, 6, 8, 10].includes(n % 12);
+    grid += `<span class="key${black ? ' black' : ''}${n % 12 === 0 ? ' c' : ''}">${noteName(n)}</span>`;
+    for (let c = 0; c < 16; c++) {
+      const st = first + c + 1, hit = (byStep.get(st) ?? []).find(x => x.note === n);
+      const sel = pe.sel && pe.sel.step === st && pe.sel.note === n;
+      grid += `<button type="button" class="cell${black ? ' black' : ''}${c % 4 === 0 ? ' beat' : ''}${hit ? ' on' : ''}${hit?.tie ? ' tie' : ''}${sel ? ' sel' : ''}" data-step="${st}" data-note="${n}" ${st > pp.length ? 'disabled' : ''} aria-label="Step ${st} ${noteName(n)}${hit ? ' on' : ''}"></button>`;
+    }
+  }
+  const selNote = pe.sel ? (byStep.get(pe.sel.step) ?? []).find(x => x.note === pe.sel.note) : null;
+  if (!selNote) pe.sel = null;
+  const html = `<div id="lib-list" class="steped">
+    <div class="row"><button type="button" data-pe="back">‹ Patterns</button><button type="button" data-pe="name" class="snapname">${esc(p.name)}<small>${patternLabel(pe.index)} · ${esc(PART_NAME[pe.part])} part plays ${esc(patchOfPart(pp))}</small></button>
+      <label>Tempo<input type="number" id="pe-tempo" min="40" max="300" step="1" value="${Math.round(p.tempo)}" inputmode="numeric"></label></div>
+    <div class="row">
+      <div class="seg">${PARTS.map(x => `<button type="button" data-pe-part="${x}" class="${x === pe.part ? 'on' : ''}">${PART_NAME[x]}</button>`).join('')}</div>
+      <label>Length<select id="pe-length">${Array.from({ length: 64 }, (_, k) => `<option ${k + 1 === pp.length ? 'selected' : ''}>${k + 1}</option>`).join('')}</select></label>
+      <div class="seg">${Array.from({ length: pages }, (_, k) => `<button type="button" data-pe-page="${k}" class="${k === pe.page ? 'on' : ''}">${k * 16 + 1}–${Math.min(pp.length, k * 16 + 16)}</button>`).join('')}</div>
+      <div class="seg"><button type="button" data-pe="down" aria-label="Lower octave" ${pe.base <= 0 ? 'disabled' : ''}>▼</button><button type="button" data-pe="up" aria-label="Higher octave" ${pe.base >= 96 ? 'disabled' : ''}>▲</button></div>
+      <button type="button" data-pe="clear" class="danger" ${pp.steps.length ? '' : 'disabled'}>Clear part</button>
+    </div>
+    <div class="roll" data-sec="${pe.part === 'lower' ? 'filter' : 'lfo'}">${grid}</div>
+    ${selNote ? `<div class="row notebar"><b>Step ${pe.sel.step} · ${noteName(pe.sel.note)}</b><label>Velocity <output id="pe-velv">${selNote.velocity}</output><input type="range" id="pe-vel" min="1" max="127" value="${selNote.velocity}"></label><button type="button" data-pe="tie" class="${selNote.tie ? 'primary' : ''}">Tie to next step</button><button type="button" data-pe="delete" class="danger">Delete note</button></div>`
+      : '<p class="dim small">Tap a square to add a note, tap a note to select it, tap it again to remove it. ▲ ▼ beside a step number means it has notes outside the octaves shown.</p>'}
+  </div>`;
+  list.outerHTML = html;
+}
+// Applies a change to the open part's steps, writes it into the backup and redraws.
+function editSteps(change, length) {
+  const b = state.backup, pe = state.pe, pp = b.pattern(pe.index)[pe.part];
+  const steps = pp.steps.map(s => ({ step: s.step, notes: s.notes.map(n => ({ ...n })) }));
+  const next = change(steps) ?? steps;
+  try { b.setSteps(pe.index, pe.part, next.filter(s => s.notes.length).sort((x, y) => x.step - y.step), length ?? pp.length); }
+  catch (err) { toast(err.message, true); }
+  renderLibrary();
+}
+function audition(note, velocity) {
+  if (!state.connected) return;
+  const ch = state.channels[state.pe.part];
+  link.sendNow([noteOn(ch, note, velocity)], 0);
+  setTimeout(() => link.sendNow([noteOff(ch, note)], 0), 220);
+}
+function tapCell(step, note) {
+  const pe = state.pe;
+  const pp = state.backup.pattern(pe.index)[pe.part];
+  const here = pp.steps.find(s => s.step === step)?.notes ?? [];
+  const hit = here.find(n => n.note === note);
+  if (hit && pe.sel?.step === step && pe.sel.note === note) { pe.sel = null; return editSteps(steps => { const s = steps.find(x => x.step === step); s.notes = s.notes.filter(n => n.note !== note); }); }
+  if (hit) { pe.sel = { step, note }; audition(note, hit.velocity); return renderLibrary(); }
+  if (here.length >= 8) return toast('A step holds at most 8 notes.', true);
+  pe.sel = { step, note }; audition(note, 100);
+  editSteps(steps => { let s = steps.find(x => x.step === step); if (!s) { s = { step, notes: [] }; steps.push(s); } s.notes.push({ note, velocity: 100, tie: false }); s.notes.sort((x, y) => x.note - y.note); });
+}
+function stepEditorAction(btn) {
+  const b = state.backup, pe = state.pe;
+  if (btn.dataset.pePart) { pe.part = btn.dataset.pePart; pe.sel = null; pe.page = 0; pe.base = baseFor(b.pattern(pe.index)[pe.part].steps.flatMap(s => s.notes.map(n => n.note)), pe.part === 'lower' ? 36 : 60); return renderLibrary(); }
+  if (btn.dataset.pePage) { pe.page = Number(btn.dataset.pePage); return renderLibrary(); }
+  const act = btn.dataset.pe;
+  if (act === 'back') { state.pe = null; return renderLibrary(); }
+  if (act === 'up' || act === 'down') { pe.base = Math.max(0, Math.min(96, pe.base + (act === 'up' ? 12 : -12))); return renderLibrary(); }
+  if (act === 'tie') return editSteps(steps => { const n = steps.find(x => x.step === pe.sel.step).notes.find(x => x.note === pe.sel.note); n.tie = !n.tie; });
+  if (act === 'delete') { const { step, note } = pe.sel; pe.sel = null; return editSteps(steps => { const s = steps.find(x => x.step === step); s.notes = s.notes.filter(n => n.note !== note); }); }
+  if (act === 'clear') return confirmSheet(`Clear the ${PART_NAME[pe.part]} part?`, 'Every note of this part in this pattern is removed from the open backup. The file on disk is not touched until you save.', 'Clear part', () => { pe.sel = null; editSteps(() => []); });
+  if (act === 'name') {
+    openSheet(`<h3>Pattern name</h3><label>Name (16 plain characters)<input type="text" id="pe-name" maxlength="16" value="${esc(b.pattern(pe.index).name)}" autocomplete="off"></label><div class="actions"><button type="button" data-no>Cancel</button><button type="button" data-ok class="primary">Rename</button></div>`, x => {
+      if (x.dataset.ok != null) { try { b.renamePattern(pe.index, $('#pe-name').value); } catch (err) { return toast(err.message, true); } }
+      closeSheet(); renderLibrary();
+    });
+    $('#pe-name').focus();
+  }
+}
+function stepEditorChange(el) {
+  const b = state.backup, pe = state.pe;
+  if (el.id === 'pe-tempo') { try { b.setTempo(pe.index, Number(el.value)); } catch (err) { toast(err.message, true); } return renderLibrary(); }
+  if (el.id === 'pe-vel') return editSteps(steps => { steps.find(x => x.step === pe.sel.step).notes.find(x => x.note === pe.sel.note).velocity = Number(el.value); });
+  if (el.id === 'pe-length') {
+    const length = Number(el.value), pp = b.pattern(pe.index)[pe.part];
+    const lost = pp.steps.filter(s => s.step > length).length;
+    const apply = () => { pe.sel = null; editSteps(steps => steps.filter(s => s.step <= length), length); };
+    if (lost) confirmSheet(`Shorten to ${length} steps?`, `${lost} step${lost === 1 ? '' : 's'} with notes after step ${length} will be removed.`, 'Shorten', apply); else apply();
+    if (lost) renderLibrary();
+  }
+}
+
 async function openBackupFile(file) {
   try {
     const b = new Backup(new Uint8Array(await file.arrayBuffer()));
-    state.backup = b; state.list = 'backup'; state.cat = 'All';
+    state.backup = b; state.list = 'backup'; state.cat = 'All'; state.pe = null;
     renderLibrary();
     const named = b.slots().filter(s => s.name !== 'INITIAL TONE').length;
     toast(`Opened ${file.name}: ${named} named patches, ${SLOT_COUNT - named} initial.`);
@@ -931,9 +1068,20 @@ function wire() {
     if (b.dataset.snap) openSnapshot(b.dataset.snap);
     if (b.dataset.slot) openFactory(b.dataset.slot);
     if (b.dataset.bslot) openBackupSlot(Number(b.dataset.bslot));
+    if (b.dataset.pattern) openPattern(Number(b.dataset.pattern));
   });
+  $('#tab-library').addEventListener('click', ev => {
+    if (!state.pe || !state.backup) return;
+    const cell = ev.target.closest('.cell');
+    if (cell) return tapCell(Number(cell.dataset.step), Number(cell.dataset.note));
+    const btn = ev.target.closest('[data-pe], [data-pe-part], [data-pe-page]');
+    if (btn) stepEditorAction(btn);
+  });
+  $('#tab-library').addEventListener('change', ev => { if (state.pe && ev.target.closest('.steped')) stepEditorChange(ev.target); });
+  $('#tab-library').addEventListener('input', ev => { if (ev.target.id === 'pe-vel') $('#pe-velv').textContent = ev.target.value; });
   $('#backup-bar').addEventListener('click', ev => {
     const b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.backup === 'patches' || b.dataset.backup === 'patterns') { state.backupView = b.dataset.backup; state.pe = null; renderLibrary(); }
     if (b.dataset.backup === 'save') saveBackupFile();
     if (b.dataset.backup === 'open') {
       if (state.backup?.changes) confirmSheet('Open another file?', `${state.backup.changes} change${state.backup.changes === 1 ? '' : 's'} to the open backup have not been saved to a file and will be lost.`, 'Open another', () => $('#backup-file').click());
