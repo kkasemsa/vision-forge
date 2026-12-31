@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""App icon and launch image: a stack of slices on deep indigo, lit cyan to pink up to a level that shifts
+"""App icon and launch image: a stack of slices on silver grey, lit blue to orange-red up to a level that shifts
 from column to column, like the frames of a wavetable.
 Writes icons/ and, if present, the iOS asset catalog images."""
 import math
@@ -7,9 +7,9 @@ from pathlib import Path
 from PIL import Image, ImageDraw
 
 ROOT = Path(__file__).resolve().parent.parent
-BG = (10, 15, 34)
-OFF = (39, 50, 95)
-LEFT, RIGHT = (77, 225, 255), (255, 95, 176)
+BG = (207, 209, 211)
+OFF = (169, 172, 176)
+LEFT, RIGHT = (28, 111, 189), (228, 71, 43)
 COLS, ROWS = 7, 11
 
 

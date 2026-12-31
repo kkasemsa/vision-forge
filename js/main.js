@@ -43,8 +43,8 @@ for (const part of PARTS) {
   if (w?.values) state.parts[part].load(w.values);
   if (w?.cur) state.cur[part] = { ...blankCur(), ...w.cur };
 }
-state.theme = saved.theme === 'lab' ? 'lab' : 'abyss';
-function applyTheme() { if (state.theme === 'lab') document.documentElement.dataset.theme = 'lab'; else delete document.documentElement.dataset.theme; }
+state.theme = saved.theme === 'abyss' ? 'abyss' : 'panel';
+function applyTheme() { if (state.theme === 'panel') document.documentElement.dataset.theme = 'panel'; else delete document.documentElement.dataset.theme; }
 applyTheme();
 function clampCh(v, fallback) { return Number.isInteger(v) && v >= 1 && v <= 16 ? v : fallback; }
 
@@ -879,7 +879,7 @@ function showTab(tab) {
 function wire() {
   $('#tabs').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) showTab(b.dataset.tab); });
   $('#status').addEventListener('click', () => showTab('midi'));
-  $('#theme').addEventListener('click', () => { state.theme = state.theme === 'lab' ? 'abyss' : 'lab'; applyTheme(); persist(); });
+  $('#theme').addEventListener('click', () => { state.theme = state.theme === 'panel' ? 'abyss' : 'panel'; applyTheme(); persist(); });
 
   const sections = $('#sections');
   sections.addEventListener('pointerdown', onPointerDown);

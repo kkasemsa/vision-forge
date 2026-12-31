@@ -1,6 +1,6 @@
 {
   "name": "vision-forge",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "private": true,
   "description": "VISION FORGE: an iPhone and iPad patch editor and snapshot library for the Roland n/vision, over MIDI Control Change.",
   "type": "module",
