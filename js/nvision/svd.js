@@ -12,10 +12,21 @@
 //                  +0x20 category number (21 Bass, 34 Lead, 36 Pad/Str, 37 Bellpad, 38 PolyKey,
 //                        39 FX, 40 Pluck, 42 Pulsating; 0 in INITIAL TONE)
 //
-// The sound parameters inside a record are not decoded yet, so the library moves whole records.
+//   pattern record (worked out from the factory patterns and three test patterns)
+//                  +0x00   name, 16 characters
+//                  +0x12   tempo x 100, u16le (12000 = 120.00)
+//                  +0x32   lower part patch: Bank MSB, LSB, program (0-based); upper part at +0x86
+//                  +0x1adc last step of the lower part (0-based); upper part at +0x1af0
+//                  +0x1b04 64 steps for the lower part, then 64 for the upper, 36 bytes each:
+//                          8 notes (0xff = empty), 8 velocities, 8 gates (80 normal, 101 = tied to
+//                          the next step), 4 bytes of flags, 8 bytes not understood
+//
+// The sound parameters inside a patch record are not decoded yet, so the library moves whole records.
 // No checksum has been found, but an edited file has not been restored to a unit yet.
 
 export const PATCH_SIZE = 2048;
+export const PATTERN_SIZE = 11524;
+const STEPS = 64, STEP_SIZE = 36, GATE_NORMAL = 80, GATE_TIE = 101;
 export const SLOT_COUNT = 240;
 export const NAME_LENGTH = 16;
 export const BACKUP_FILE_NAME = 'NVISIONBackup.svd';
@@ -106,6 +117,71 @@ export class Backup {
     const before = this.changes;
     for (let i = from; i !== to; i += step) this.swap(i, i + step);
     this.changes = before + (from === to ? 0 : 1);
+  }
+
+  // ----- patterns -----
+  patternOffset(i) {
+    if (!this.prf || !Number.isInteger(i) || i < 0 || i >= this.prf.count) throw new Error('That pattern does not exist.');
+    if (this.prf.recordSize !== PATTERN_SIZE) throw new Error('The pattern section is not the layout this app knows.');
+    return this.prf.first + i * PATTERN_SIZE;
+  }
+  /** Tempo, each part's patch program and length, and the notes of every step that has any. */
+  pattern(i) {
+    const o = this.patternOffset(i), b = this.bytes;
+    const part = (patchAt, lastAt, stepsAt) => {
+      const steps = [];
+      for (let k = 0; k < STEPS; k++) {
+        const s = o + stepsAt + k * STEP_SIZE, notes = [];
+        for (let n = 0; n < 8 && b[s + n] !== 0xff; n++) notes.push({ note: b[s + n], velocity: b[s + 8 + n], tie: b[s + 16 + n] === GATE_TIE });
+        if (notes.length) steps.push({ step: k + 1, notes });
+      }
+      return { bank: [b[o + patchAt], b[o + patchAt + 1]], program: b[o + patchAt + 2] + 1, length: b[o + lastAt] + 1, steps };
+    };
+    return {
+      name: ascii(b, o, NAME_LENGTH).replace(/\s+$/, ''), tempo: (b[o + 0x12] | (b[o + 0x13] << 8)) / 100,
+      lower: part(0x32, 0x1adc, 0x1b04), upper: part(0x86, 0x1af0, 0x1b04 + STEPS * STEP_SIZE),
+    };
+  }
+  renamePattern(i, name) {
+    const o = this.patternOffset(i), clean = cleanPatchName(name);
+    if (!clean) throw new Error('A pattern name needs at least one letter or digit (plain Latin characters only).');
+    for (let k = 0; k < NAME_LENGTH; k++) this.bytes[o + k] = k < clean.length ? clean.charCodeAt(k) : 0x20;
+    this.changes++; return clean;
+  }
+  setTempo(i, bpm) {
+    if (!(bpm >= 40 && bpm <= 300)) throw new Error('Tempo must be between 40 and 300.');
+    const o = this.patternOffset(i), v = Math.round(bpm * 100);
+    this.bytes[o + 0x12] = v & 0xff; this.bytes[o + 0x13] = v >> 8; this.changes++;
+  }
+  /**
+   * Replaces one part's notes. steps: [{ step: 1-64, notes: [{ note, velocity = 100, tie = false }] }].
+   * Everything else in the pattern (patches, motion data, the other part) is left as it was.
+   */
+  setSteps(i, part, steps, length = 16) {
+    const o = this.patternOffset(i);
+    if (part !== 'lower' && part !== 'upper') throw new Error('The part must be lower or upper.');
+    if (!Number.isInteger(length) || length < 1 || length > STEPS) throw new Error('A pattern is 1 to 64 steps long.');
+    const seen = new Set();
+    for (const st of steps) {
+      if (!Number.isInteger(st.step) || st.step < 1 || st.step > length || seen.has(st.step)) throw new Error(`Step ${st.step} is outside the pattern or given twice.`);
+      seen.add(st.step);
+      if (!Array.isArray(st.notes) || st.notes.length < 1 || st.notes.length > 8) throw new Error(`Step ${st.step} needs 1 to 8 notes.`);
+      for (const n of st.notes) {
+        if (!Number.isInteger(n.note) || n.note < 0 || n.note > 127) throw new Error(`Step ${st.step} has a note outside 0-127.`);
+        if (n.velocity != null && !(Number.isInteger(n.velocity) && n.velocity >= 1 && n.velocity <= 127)) throw new Error(`Step ${st.step} has a velocity outside 1-127.`);
+      }
+    }
+    const base = o + 0x1b04 + (part === 'upper' ? STEPS * STEP_SIZE : 0);
+    for (let k = 0; k < STEPS; k++) {
+      const s = base + k * STEP_SIZE;
+      this.bytes.fill(0xff, s, s + 8); this.bytes.fill(GATE_NORMAL, s + 8, s + 24);
+    }
+    for (const st of steps) {
+      const s = base + (st.step - 1) * STEP_SIZE;
+      st.notes.forEach((n, k) => { this.bytes[s + k] = n.note; this.bytes[s + 8 + k] = n.velocity ?? 100; this.bytes[s + 16 + k] = n.tie ? GATE_TIE : GATE_NORMAL; });
+    }
+    this.bytes[o + (part === 'upper' ? 0x1af0 : 0x1adc)] = length - 1;
+    this.changes++;
   }
 
   /** One patch as a file of its own, so it can be kept and put into another backup later. */

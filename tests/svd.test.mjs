@@ -4,7 +4,8 @@ import { Backup, PATCH_SIZE, cleanPatchName, BACKUP_FILE_NAME } from '../js/nvis
 
 // A made-up file with the same layout as a real backup (the real one holds Roland's factory
 // sounds, so it is not kept in this repository).
-function fakeBackup({ patches = 256, prfCount = 4, prfSize = 64 } = {}) {
+function fakeBackup({ patches = 256, prfCount = 4, prfSize = 64, real = false } = {}) {
+  if (real) prfSize = 11524;
   const prfLen = 16 + prfCount * prfSize, patLen = 16 + patches * PATCH_SIZE, sysLen = 16 + 8;
   const out = new Uint8Array(0x50 + prfLen + patLen + sysLen);
   const dv = new DataView(out.buffer);
@@ -15,6 +16,12 @@ function fakeBackup({ patches = 256, prfCount = 4, prfSize = 64 } = {}) {
   const chunk = (o, count, size) => { dv.setUint32(o, count, true); dv.setUint32(o + 4, size, true); dv.setUint32(o + 8, 16, true); };
   chunk(0x50, prfCount, prfSize);
   for (let i = 0; i < prfCount; i++) text(0x60 + i * prfSize, `Pattern ${i + 1}`.padEnd(16));
+  if (real) for (let i = 0; i < prfCount; i++) {
+    const o = 0x60 + i * prfSize;
+    dv.setUint16(o + 0x12, 12000, true); out.set([71, 3, 0], o + 0x32); out.set([71, 3, 0], o + 0x86);
+    out[o + 0x1adc] = 15; out[o + 0x1af0] = 15;
+    for (let k = 0; k < 128; k++) { const s = o + 0x1b04 + k * 36; out.fill(0xff, s, s + 8); out.fill(80, s + 8, s + 24); out.fill(0xff, s + 24, s + 28); }
+  }
   const pat = 0x50 + prfLen; chunk(pat, patches, PATCH_SIZE);
   for (let i = 0; i < patches; i++) {
     const o = pat + 16 + i * PATCH_SIZE;
@@ -89,4 +96,37 @@ test('files that are not backups are refused with a reason', () => {
   assert.throws(() => new Backup(fakeBackup({ patches: 100 })), /not the layout/);
   const odd = fakeBackup(); odd[0x50 + 16 + 4 * 64 + 16 + 3 * PATCH_SIZE + 5] = 9;
   assert.throws(() => new Backup(odd), /record 4 does not start/);
+});
+
+test('patterns: read tempo, patches, length and notes; write one part without touching the rest', () => {
+  const raw = fakeBackup({ real: true, patches: 240 }), b = new Backup(raw);
+  let p = b.pattern(1);
+  assert.deepEqual([p.name, p.tempo, p.lower.program, p.lower.length, p.lower.steps.length, p.upper.steps.length], ['Pattern 2', 120, 1, 16, 0, 0]);
+  b.setSteps(1, 'lower', [
+    { step: 1, notes: [{ note: 48, velocity: 90, tie: true }] },
+    { step: 2, notes: [{ note: 48 }] },
+    { step: 5, notes: [{ note: 60 }, { note: 64 }, { note: 67 }] },
+  ], 32);
+  b.setTempo(1, 103); b.renamePattern(1, 'Test Seq');
+  p = b.pattern(1);
+  assert.deepEqual([p.name, p.tempo, p.lower.length, p.upper.length], ['Test Seq', 103, 32, 16]);
+  assert.deepEqual(p.lower.steps, [
+    { step: 1, notes: [{ note: 48, velocity: 90, tie: true }] },
+    { step: 2, notes: [{ note: 48, velocity: 100, tie: false }] },
+    { step: 5, notes: [{ note: 60, velocity: 100, tie: false }, { note: 64, velocity: 100, tie: false }, { note: 67, velocity: 100, tie: false }] },
+  ]);
+  assert.deepEqual(p.upper.steps, []);
+  // only pattern 2 changed, and inside it only name, tempo, lower length and lower steps
+  const out = b.toBytes(), o = b.patternOffset(1);
+  for (let i = 0; i < raw.length; i++) if (raw[i] !== out[i]) {
+    const r = i - o;
+    assert.ok(r >= 0 && (r < 16 || r === 0x12 || r === 0x13 || r === 0x1adc || (r >= 0x1b04 && r < 0x1b04 + 64 * 36)), `byte ${i} (pattern offset ${r.toString(16)}) changed`);
+  }
+  b.setSteps(1, 'lower', [], 16);
+  assert.deepEqual(b.pattern(1).lower.steps, []);
+  assert.throws(() => b.setSteps(1, 'lower', [{ step: 17, notes: [{ note: 60 }] }], 16), /outside the pattern/);
+  assert.throws(() => b.setSteps(1, 'lower', [{ step: 1, notes: [] }]), /1 to 8 notes/);
+  assert.throws(() => b.setSteps(1, 'middle', []), /lower or upper/);
+  assert.throws(() => b.pattern(9), /does not exist/);
+  assert.throws(() => new Backup(fakeBackup()).pattern(0), /not the layout/);
 });

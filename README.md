@@ -58,7 +58,7 @@ or a Bluetooth MIDI adaptor.
 
 ```
 npm install
-npm test          # 26 tests, no hardware needed
+npm test          # 27 tests, no hardware needed
 npm start         # http://localhost:8080  (add ?demo to force the simulated synth)
 ```
 
