@@ -109,7 +109,26 @@ function closeSheet() { sheetClose?.(); }
 $('#sheet-back').addEventListener('click', ev => { if (ev.target.id === 'sheet-back') closeSheet(); });
 
 // ---------- Edit: build ----------
+// Colour says what a control does, wherever it sits: violet is driven by the LFO, yellow by an
+// envelope, grey is randomness. The rest take a colour for their job within the section.
+const TINT = {
+  posLfo: 'lfo', mixLfo: 'lfo', pitchLfo: 'lfo', wsLfo: 'lfo', filterLfo: 'lfo', pmodLfo: 'lfo',
+  posEnv: 'env', mixEnv: 'env', wsEnv: 'env', filterEnv: 'env', pmodEnv: 'env',
+  posRnd: 'part', mixRnd: 'part',
+  layerMix: 'mod', shaper: 'amp', wsDrive: 'amp', spread: 'filter', wave2: 'mod', layer2Oct: 'mod',
+  resonance: 'fx', hpf: 'mod', keyFollow: 'amp', drive: 'amp', filterType: 'osc',
+  oscA: 'osc', oscD: 'osc', fltA: 'filter', fltD: 'filter', fltS: 'filter', fltR: 'filter', ampA: 'amp', ampD: 'amp', ampS: 'amp', ampR: 'amp',
+  reverbSend: 'osc', reverbTime: 'osc', delayNote: 'fx', portaSw: 'lfo', portaTime: 'lfo', monoPoly: 'mod', bendPitch: 'part',
+  lfoDelay: 'osc', lfoWave: 'amp', lfoKeyTrig: 'mod', lfoRateNote: 'lfo', ampLfo: 'amp',
+  pan: 'osc', modWheel: 'lfo', expression: 'amp', hold: 'mod',
+};
+const tintStyle = id => (TINT[id] ? ` style="--hue:var(--h-${TINT[id]})"` : '');
+const ENV_TINT = { OSC: 'osc', FILTER: 'filter', AMP: 'amp' };
+
 function controlHtml(p) {
+  return controlMarkup(p).replace('data-id=', `${tintStyle(p.id)} data-id=`);
+}
+function controlMarkup(p) {
   const rx = p.tx ? '' : '<i class="rxonly" title="The panel does not transmit this one"></i>';
   const label = `<span class="name">${esc(p.name)}</span>`;
   if (p.kind === 'fader') {
@@ -134,7 +153,7 @@ function buildSections() {
     let body;
     if (s.id === 'env') {
       const groups = ['OSC', 'FILTER', 'AMP'];
-      body = `<div class="group">${groups.map(g => `<div class="envbox"><svg class="envcurve unknown" data-env="${g}" viewBox="0 0 100 34" preserveAspectRatio="none"><polyline points=""/></svg><div class="envgroup">${ps.filter(p => p.group === g).map(controlHtml).join('')}</div></div>`).join('')}</div>`;
+      body = `<div class="group">${groups.map(g => `<div class="envbox" style="--hue:var(--h-${ENV_TINT[g]})"><b class="envname">${g}</b><svg class="envcurve unknown" data-env="${g}" viewBox="0 0 100 34" preserveAspectRatio="none"><polyline points=""/></svg><div class="envgroup">${ps.filter(p => p.group === g).map(controlHtml).join('')}</div></div>`).join('')}</div>`;
     } else {
       const rows = [ps.filter(p => p.kind === 'fader'), ps.filter(p => p.kind === 'dial'), ps.filter(p => p.kind === 'enum' || p.kind === 'toggle')].filter(r => r.length);
       body = rows.map(r => `<div class="group">${r.map(controlHtml).join('')}</div>`).join('');
@@ -286,6 +305,7 @@ function drawFocus() {
   const v = part().get(id);
   const d = describe(p, v, learnedFor(p));
   bar.dataset.sec = p.section;
+  bar.style.setProperty('--hue', `var(--h-${TINT[id] ?? p.section})`);
   $('#focus-name').innerHTML = `<b>${esc(p.name)}</b><small>CC ${p.cc} · manual range ${esc(p.manual)}</small>`;
   const shown = v == null ? '–' : p.scale.type === 'offset' ? `≈${d.text}` : d.text;
   $('#focus-value').innerHTML = `${esc(shown)}<small>${v == null ? 'not known' : `CC value ${v}`}</small>`;

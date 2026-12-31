@@ -97,7 +97,10 @@ main { max-width: 1320px; margin: 0 auto; padding: 0 16px calc(var(--tabs-h) + v
 .group { display: flex; flex-wrap: wrap; gap: 8px 4px; align-items: flex-end; }
 .group + .group { margin-top: 12px; padding-top: 12px; border-top: 1px dashed color-mix(in srgb, var(--hue) 25%, var(--line)); }
 .envgroup { display: flex; gap: 4px; align-items: flex-end; }
-.envbox { display: grid; padding: 8px 8px 4px; border-radius: 14px; background: var(--well); }
+.envbox { display: grid; padding: 8px 8px 4px; border-radius: 14px; background: var(--well); border: 1px solid color-mix(in srgb, var(--hue) 40%, transparent); }
+.envname { font: 800 11px/1 var(--round); letter-spacing: .08em; color: var(--hue); margin-bottom: 4px; }
+.legend { display: flex; flex-wrap: wrap; gap: 4px 14px; margin: 0; font: 600 12px/1.4 var(--round); color: var(--dim); }
+.legend i { display: inline-block; width: 10px; height: 10px; border-radius: 3px; margin-right: 5px; vertical-align: -1px; }
 .envbox + .envbox { margin-left: 4px; }
 
 /* Pictures inside sections */
@@ -129,13 +132,13 @@ main { max-width: 1320px; margin: 0 auto; padding: 0 16px calc(var(--tabs-h) + v
 /* Controls */
 .ctl { position: relative; width: 62px; display: grid; justify-items: center; gap: 5px; padding: 5px 2px; border-radius: 12px; touch-action: none; }
 .ctl.focused { background: color-mix(in srgb, var(--hue) 14%, transparent); box-shadow: inset 0 0 0 1px color-mix(in srgb, var(--hue) 45%, transparent); }
-.ctl .name { font: 600 10.5px/1.15 var(--round); letter-spacing: .03em; color: var(--dim); text-align: center; min-height: 24px; display: flex; align-items: flex-end; justify-content: center; }
+.ctl .name { font: 700 10.5px/1.15 var(--round); letter-spacing: .03em; color: color-mix(in srgb, var(--hue) 70%, var(--text)); text-align: center; min-height: 24px; display: flex; align-items: flex-end; justify-content: center; }
 .ctl .val { font: 700 14px/1 var(--round); font-variant-numeric: tabular-nums; min-height: 16px; white-space: nowrap; }
 .ctl.unknown .val { color: var(--dim); font-weight: 500; }
 .ctl .rxonly { position: absolute; top: 3px; right: 5px; width: 5px; height: 5px; border-radius: 50%; border: 1px solid var(--dim); }
 .ctl.heard .val::before { content: ""; display: inline-block; width: 6px; height: 6px; border-radius: 50%; background: var(--heard); margin-right: 4px; vertical-align: 2px; }
 
-.fader .track { --v: 0; --from: 0; --span: 0; position: relative; width: 36px; height: 136px; border-radius: 10px; background: var(--well); border: 1px solid var(--line); }
+.fader .track { border-color: color-mix(in srgb, var(--hue) 45%, var(--line)) !important; --v: 0; --from: 0; --span: 0; position: relative; width: 36px; height: 136px; border-radius: 10px; background: var(--well); border: 1px solid var(--line); }
 .fader .track::before, .fader .fill {
   content: ""; position: absolute; left: 6px; right: 6px; border-radius: 3px;
   background-image: repeating-linear-gradient(to top, currentColor 0 calc(var(--slice) - 2px), transparent calc(var(--slice) - 2px) var(--slice));
@@ -150,7 +153,8 @@ main { max-width: 1320px; margin: 0 auto; padding: 0 16px calc(var(--tabs-h) + v
 .dial svg { width: 54px; height: 54px; display: block; }
 .dial .ring { fill: none; stroke: var(--line); stroke-width: 5; stroke-linecap: round; }
 .dial .arc { fill: none; stroke: var(--hue); stroke-width: 5; stroke-linecap: round; filter: drop-shadow(0 0 3px color-mix(in srgb, var(--hue) 70%, transparent)); }
-.dial .knob { fill: var(--well); stroke: var(--line); stroke-width: 1; }
+.dial .knob { fill: color-mix(in srgb, var(--hue) 38%, var(--well)); stroke: var(--hue); stroke-width: 1.5; }
+.dial.unknown .knob { fill: var(--well); stroke: var(--line); stroke-width: 1; }
 .dial .tick { stroke: var(--cap); stroke-width: 3; stroke-linecap: round; }
 .dial.unknown .arc, .dial.unknown .tick { display: none; }
 .dial.unknown .ring { stroke-dasharray: 3 4; }
@@ -260,3 +264,5 @@ main { max-width: 1320px; margin: 0 auto; padding: 0 16px calc(var(--tabs-h) + v
   .sheet { animation: rise .16s ease-out; }
   @keyframes rise { from { transform: translateY(16px); opacity: 0; } }
 }
+
+.focus[data-sec] { --hue: var(--accent); }
