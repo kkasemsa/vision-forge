@@ -324,3 +324,32 @@ main { max-width: 1320px; margin: 0 auto; padding: 0 16px calc(var(--tabs-h) + v
 /* The status bar is drawn over the page: keep a solid strip behind it so nothing scrolls under the clock. */
 body::before { content: ""; position: fixed; left: 0; right: 0; top: 0; height: env(safe-area-inset-top); z-index: 4; background: var(--bg); }
 :root[data-theme=panel] body::before { background: var(--bg2); }
+
+/* Edit tab, one page of sections at a time (wide screens) */
+.jump button.on { background: var(--hue); color: #fff; border-color: var(--hue); }
+.jump button.on::before { background: #fff; }
+.jump .viewbtn { margin-left: auto; padding-left: 12px; color: var(--dim); }
+.jump .viewbtn::before { display: none; }
+.vizbox .viz { margin-bottom: 8px; } .vizbox .vizcap { margin: 0 0 10px; }
+@media (min-width: 760px) {
+  .sections.pages { grid-template-columns: repeat(12, minmax(0, 1fr)); align-items: start; }
+  .sections.pages .sec { grid-column: span 12; }
+  .sections.pages[data-page=lfo-mod] .sec[data-sec=lfo] { grid-column: span 7; }
+  .sections.pages[data-page=lfo-mod] .sec[data-sec=mod] { grid-column: span 5; }
+  .sections.pages[data-page=amp-fx-part] .sec[data-sec=amp] { grid-column: span 4; }
+  .sections.pages[data-page=amp-fx-part] .sec[data-sec=fx] { grid-column: span 4; }
+  .sections.pages[data-page=amp-fx-part] .sec[data-sec=part] { grid-column: span 4; }
+  .sections.pages .secbody { display: flex; gap: 18px; align-items: flex-start; }
+  .sections.pages .vizbox { flex: 0 0 min(28%, 320px); }
+  .sections.pages ~ * { }
+  #tab-edit:has(.sections.pages) .banner { padding: 6px 12px; font-size: 12px; margin: 6px 0; }
+  .sections.pages .vizbox .viz.wave { height: 150px; } .sections.pages .vizbox .viz.filter { height: 130px; }
+  .sections.pages .groups { flex: 1; min-width: 0; display: flex; flex-wrap: wrap; gap: 8px 22px; align-items: flex-end; }
+  .sections.pages .groups > .group, .sections.pages .groups > .group + .group { margin: 0; padding: 0; border: 0; }
+  .sections.pages .secnote { margin-bottom: 6px; }
+}
+@media (min-width: 760px) and (max-height: 860px) {
+  .sections.pages .fader .track { height: 88px; }
+  .sections.pages .ctl .name { min-height: 22px; }
+  .sections.pages .sec { padding-bottom: 10px; }
+}

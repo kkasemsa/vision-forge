@@ -46,6 +46,8 @@ for (const part of PARTS) {
   if (w?.cur) state.cur[part] = { ...blankCur(), ...w.cur };
 }
 state.theme = saved.theme === 'abyss' ? 'abyss' : 'panel';
+state.view = saved.view === 'all' ? 'all' : 'pages';
+state.page = typeof saved.page === 'string' ? saved.page : 'osc';
 function applyTheme() { if (state.theme === 'panel') document.documentElement.dataset.theme = 'panel'; else delete document.documentElement.dataset.theme; }
 applyTheme();
 function clampCh(v, fallback) { return Number.isInteger(v) && v >= 1 && v <= 16 ? v : fallback; }
@@ -55,7 +57,7 @@ let persistTimer = null;
 function persist() {
   clearTimeout(persistTimer);
   persistTimer = setTimeout(() => saveSettings({
-    part: state.part, theme: state.theme, channels: state.channels, obs: state.obs.toJSON(), answers: state.answers, portNames: state.portNames,
+    part: state.part, theme: state.theme, view: state.view, page: state.page, channels: state.channels, obs: state.obs.toJSON(), answers: state.answers, portNames: state.portNames,
     work: Object.fromEntries(PARTS.map(p => [p, { values: state.parts[p].values, cur: state.cur[p] }])),
   }), 300);
 }
@@ -148,8 +150,20 @@ function controlMarkup(p) {
   return `<div class="ctl pick wide unknown" data-id="${p.id}">${rx}${label}<button type="button" data-pick>–</button></div>`;
 }
 
+// On a wide screen the Edit tab shows one page of sections at a time so nothing needs scrolling; "All" brings the long list back.
+const PAGES = [['osc'], ['lfo', 'mod'], ['filter'], ['env'], ['amp', 'fx', 'part']];
+const pageOf = id => PAGES.find(p => p.includes(id)) ?? PAGES[0];
+function applyView() {
+  const paged = state.view === 'pages' && window.innerWidth >= 760, page = pageOf(state.page);
+  $('#sections').classList.toggle('pages', paged);
+  $('#sections').dataset.page = paged ? page.join('-') : '';
+  document.querySelector('#tab-edit .legend').hidden = paged;
+  for (const sec of document.querySelectorAll('#sections .sec')) sec.hidden = paged && !page.includes(sec.dataset.sec);
+  for (const b of document.querySelectorAll('#jump [data-jump]')) b.classList.toggle('on', paged && page.includes(b.dataset.jump));
+  const v = document.querySelector('#jump [data-view]'); v.textContent = paged ? 'Show all' : 'One page at a time'; v.hidden = window.innerWidth < 760;
+}
 function buildSections() {
-  $('#jump').innerHTML = SECTIONS.map(s => `<button type="button" data-jump="${s.id}">${esc(s.name)}</button>`).join('');
+  $('#jump').innerHTML = SECTIONS.map(s => `<button type="button" data-jump="${s.id}">${esc(s.name)}</button>`).join('') + '<button type="button" data-view class="viewbtn"></button>';
   $('#sections').innerHTML = SECTIONS.map(s => {
     const ps = PARAMS.filter(p => p.section === s.id);
     let body;
@@ -162,7 +176,7 @@ function buildSections() {
     }
     const viz = s.id === 'osc' ? '<svg class="viz wave unknown" id="viz-wave" viewBox="0 0 300 120" preserveAspectRatio="none" aria-hidden="true"></svg><p class="vizcap">A sketch of where POSITION, LAYER MIX and WAVE SHAPER sit. It is not the wavetable\'s real shape.</p>'
       : s.id === 'filter' ? '<svg class="viz filter unknown" id="viz-filter" viewBox="0 0 300 96" preserveAspectRatio="none" aria-hidden="true"></svg><p class="vizcap">A sketch of the filter from FREQ, RES, HPF and TYPE, not a measurement.</p>' : '';
-    return `<section class="sec" data-sec="${s.id}" id="sec-${s.id}"><h2>${esc(s.name)}<span data-count="${s.id}"></span></h2>${s.note ? `<p class="secnote">${esc(s.note)}</p>` : ''}${viz}${body}</section>`;
+    return `<section class="sec" data-sec="${s.id}" id="sec-${s.id}"><h2>${esc(s.name)}<span data-count="${s.id}"></span></h2>${s.note ? `<p class="secnote">${esc(s.note)}</p>` : ''}<div class="secbody">${viz ? `<div class="vizbox">${viz}</div>` : ''}<div class="groups">${body}</div></div></section>`;
   }).join('');
 }
 
@@ -1056,7 +1070,15 @@ function wire() {
   });
   sections.addEventListener('focusin', ev => { const el = ev.target.closest('.ctl'); if (el) setFocus(el.dataset.id); });
 
-  $('#jump').addEventListener('click', ev => { const b = ev.target.closest('button'); if (b) $(`#sec-${b.dataset.jump}`).scrollIntoView({ behavior: 'smooth', block: 'start' }); });
+  $('#jump').addEventListener('click', ev => {
+    const b = ev.target.closest('button'); if (!b) return;
+    if (b.dataset.view != null) { state.view = state.view === 'pages' ? 'all' : 'pages'; applyView(); persist(); return; }
+    state.page = b.dataset.jump;
+    if ($('#sections').classList.contains('pages')) { applyView(); persist(); window.scrollTo({ top: 0 }); }
+    else $(`#sec-${b.dataset.jump}`).scrollIntoView({ behavior: 'smooth', block: 'start' });
+  });
+  window.addEventListener('resize', applyView);
+  applyView();
   $('#part-switch').addEventListener('click', ev => {
     const b = ev.target.closest('button'); if (!b) return;
     state.part = b.dataset.part; state.focus = null;
