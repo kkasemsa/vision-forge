@@ -130,3 +130,20 @@ test('patterns: read tempo, patches, length and notes; write one part without to
   assert.throws(() => b.pattern(9), /does not exist/);
   assert.throws(() => new Backup(fakeBackup()).pattern(0), /not the layout/);
 });
+
+test('a pattern part can be pointed at another patch and mixed', async () => {
+  const { Backup } = await import('../js/nvision/svd.js');
+  const real = '/mnt/user-data/uploads/f1a98095-NVISIONBackup.svd';
+  const { existsSync, readFileSync } = await import('node:fs');
+  if (!existsSync(real)) return;
+  const b = new Backup(new Uint8Array(readFileSync(real)));
+  const before = b.pattern(0);
+  assert.equal(before.lower.slot, 2);
+  b.setPatternPatch(0, 'upper', 130); b.setPartMix(0, 'upper', { volume: 70, delaySend: 33, reverbSend: 44 });
+  const p = b.pattern(0);
+  assert.deepEqual([p.upper.slot, p.upper.bank[1], p.upper.program, p.upper.volume, p.upper.delaySend, p.upper.reverbSend], [130, 4, 3, 70, 33, 44]);
+  const o = b.patternOffset(0), src = b.offset(130);
+  for (let k = 0; k < 0x54; k++) assert.equal(b.bytes[o + 0x264 + k], b.bytes[src + 0x50 + k]);
+  assert.deepEqual(b.pattern(0).lower, before.lower);
+  assert.throws(() => b.setPartMix(0, 'lower', { volume: 200 }));
+});

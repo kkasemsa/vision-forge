@@ -135,12 +135,39 @@ export class Backup {
         for (let n = 0; n < 8 && b[s + n] !== 0xff; n++) notes.push({ note: b[s + n], velocity: b[s + 8 + n], tie: b[s + 16 + n] === GATE_TIE });
         if (notes.length) steps.push({ step: k + 1, notes });
       }
-      return { bank: [b[o + patchAt], b[o + patchAt + 1]], program: b[o + patchAt + 2] + 1, length: b[o + lastAt] + 1, steps };
+      const known = b[o + patchAt] === 71 && b[o + patchAt + 1] >= 3, slot = (b[o + patchAt + 1] - 3) * 128 + b[o + patchAt + 2];
+      return { bank: [b[o + patchAt], b[o + patchAt + 1]], program: b[o + patchAt + 2] + 1, slot: known && slot < SLOT_COUNT ? slot : null,
+        volume: b[o + patchAt + 3], delaySend: b[o + patchAt + 0x19], reverbSend: b[o + patchAt + 0x1a], length: b[o + lastAt] + 1, steps };
     };
     return {
       name: ascii(b, o, NAME_LENGTH).replace(/\s+$/, ''), tempo: (b[o + 0x12] | (b[o + 0x13] << 8)) / 100,
       lower: part(0x32, 0x1adc, 0x1b04), upper: part(0x86, 0x1af0, 0x1b04 + STEPS * STEP_SIZE),
     };
+  }
+  /**
+   * Points one part of a pattern at another patch slot (0-239). The pattern also keeps a copy of that
+   * patch's effect block, as the synth does when it saves a pattern, so the copy is refreshed too.
+   * Slots after B86 are written as program 97 onward with the bank LSB going up every 128: not yet confirmed on a synth.
+   */
+  setPatternPatch(i, part, slot) {
+    const o = this.patternOffset(i), src = this.offset(slot);
+    if (part !== 'lower' && part !== 'upper') throw new Error('The part must be lower or upper.');
+    const at = part === 'upper' ? 0x86 : 0x32, fx = part === 'upper' ? 0x264 : 0x210;
+    this.bytes[o + at] = 71; this.bytes[o + at + 1] = 3 + Math.floor(slot / 128); this.bytes[o + at + 2] = slot % 128;
+    this.bytes.copyWithin(o + fx, src + 0x50, src + 0xa4);
+    this.changes++;
+  }
+  /** Part volume and its delay and reverb sends, 0-127 each. Which send byte is delay and which is reverb is inferred. */
+  setPartMix(i, part, { volume, delaySend, reverbSend }) {
+    const o = this.patternOffset(i);
+    if (part !== 'lower' && part !== 'upper') throw new Error('The part must be lower or upper.');
+    const at = part === 'upper' ? 0x86 : 0x32;
+    for (const [v, off, label] of [[volume, 3, 'Volume'], [delaySend, 0x19, 'Delay'], [reverbSend, 0x1a, 'Reverb']]) {
+      if (v == null) continue;
+      if (!Number.isInteger(v) || v < 0 || v > 127) throw new Error(`${label} must be a whole number from 0 to 127.`);
+      this.bytes[o + at + off] = v;
+    }
+    this.changes++;
   }
   renamePattern(i, name) {
     const o = this.patternOffset(i), clean = cleanPatchName(name);

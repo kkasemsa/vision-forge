@@ -1,6 +1,6 @@
 # VISION FORGE
 
-Version 0.5.1. An iPhone and iPad patch editor and patch library for the Roland n/vision
+Version 0.6.0. An iPhone and iPad patch editor and patch library for the Roland n/vision
 wavetable synthesizer. The name and the bundle id `net.kktp.visionforge` are placeholders.
 
 Not affiliated with or endorsed by Roland. n/vision is a Roland product name.

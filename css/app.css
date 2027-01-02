@@ -298,6 +298,9 @@ main { max-width: 1320px; margin: 0 auto; padding: 0 16px calc(var(--tabs-h) + v
 /* Step editor */
 .steped { display: grid; gap: 10px; }
 .steped .row { margin: 0; align-items: center; }
+.steped .sound { flex-wrap: wrap; gap: 10px; }
+.steped .sound .grow { flex: 1 1 220px; min-width: 0; }
+.steped .sound select { width: 100%; }
 .steped input[type=number] { width: 84px; background: var(--well); -webkit-user-select: text; user-select: text; }
 .roll { display: grid; grid-template-columns: 44px repeat(16, minmax(0, 1fr)); gap: 2px; padding: 8px; border-radius: 16px; background: var(--card); border: 1px solid var(--line); box-shadow: var(--shadow); }
 .roll .corner { min-height: 22px; }

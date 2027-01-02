@@ -657,6 +657,12 @@ function renderStepEditor(list, note) {
       <div class="seg"><button type="button" data-pe="down" aria-label="Lower octave" ${pe.base <= 0 ? 'disabled' : ''}>▼</button><button type="button" data-pe="up" aria-label="Higher octave" ${pe.base >= 96 ? 'disabled' : ''}>▲</button></div>
       <button type="button" data-pe="clear" class="danger" ${pp.steps.length ? '' : 'disabled'}>Clear part</button>
     </div>
+    <div class="row sound">
+      <label class="grow">${esc(PART_NAME[pe.part])} patch<select id="pe-patch">${pp.slot == null ? `<option selected disabled>${esc(patchOfPart(pp))}</option>` : ''}${Array.from({ length: SLOT_COUNT }, (_, k) => `<option value="${k}" ${k === pp.slot ? 'selected' : ''}>${slotOf(k)} ${esc(b.name(k))}</option>`).join('')}</select></label>
+      <label>Volume<input type="number" id="pe-volume" min="0" max="127" value="${pp.volume}" inputmode="numeric"></label>
+      <label>Delay<input type="number" id="pe-delay" min="0" max="127" value="${pp.delaySend}" inputmode="numeric"></label>
+      <label>Reverb<input type="number" id="pe-reverb" min="0" max="127" value="${pp.reverbSend}" inputmode="numeric"></label>
+    </div>
     <div class="roll" data-sec="${pe.part === 'lower' ? 'filter' : 'lfo'}">${grid}</div>
     ${selNote ? `<div class="row notebar"><b>Step ${pe.sel.step} · ${noteName(pe.sel.note)}</b><label>Velocity <output id="pe-velv">${selNote.velocity}</output><input type="range" id="pe-vel" min="1" max="127" value="${selNote.velocity}"></label><button type="button" data-pe="tie" class="${selNote.tie ? 'primary' : ''}">Tie to next step</button><button type="button" data-pe="delete" class="danger">Delete note</button></div>`
       : '<p class="dim small">Tap a square to add a note, tap a note to select it, tap it again to remove it. ▲ ▼ beside a step number means it has notes outside the octaves shown.</p>'}
@@ -707,9 +713,20 @@ function stepEditorAction(btn) {
     $('#pe-name').focus();
   }
 }
+let peBusy = false;   // redrawing removes the focused field, which can fire a second change event mid-redraw
 function stepEditorChange(el) {
+  if (peBusy) return;
+  peBusy = true; try { stepEditorApply(el); } finally { peBusy = false; }
+}
+function stepEditorApply(el) {
   const b = state.backup, pe = state.pe;
   if (el.id === 'pe-tempo') { try { b.setTempo(pe.index, Number(el.value)); } catch (err) { toast(err.message, true); } return renderLibrary(); }
+  if (el.id === 'pe-patch') { try { b.setPatternPatch(pe.index, pe.part, Number(el.value)); } catch (err) { toast(err.message, true); } return renderLibrary(); }
+  if (el.id === 'pe-volume' || el.id === 'pe-delay' || el.id === 'pe-reverb') {
+    const key = { 'pe-volume': 'volume', 'pe-delay': 'delaySend', 'pe-reverb': 'reverbSend' }[el.id];
+    try { b.setPartMix(pe.index, pe.part, { [key]: Number(el.value) }); } catch (err) { toast(err.message, true); }
+    return renderLibrary();
+  }
   if (el.id === 'pe-vel') return editSteps(steps => { steps.find(x => x.step === pe.sel.step).notes.find(x => x.note === pe.sel.note).velocity = Number(el.value); });
   if (el.id === 'pe-length') {
     const length = Number(el.value), pp = b.pattern(pe.index)[pe.part];
